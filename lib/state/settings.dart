@@ -319,6 +319,7 @@ class Settings {
     'smbMinLabel': 0.0, // only write amounts of at least this many units
     'labelFormat': 0, // nutrition label on recipes: 0 Canada (bilingual), 1 United States
     'presetShow': true, // Loop overrides / Trio temp targets on the graph
+    'presetShade': 0, // 0 = shade the whole graph height, 1 = only the target range
     'presetColor': 0xFFB39DFF,
     'presetTextSize': 11.0,
     'presetBold': false,

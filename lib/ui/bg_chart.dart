@@ -174,6 +174,7 @@ class _BgChartState extends State<BgChart> {
           presetColor: Color(s.integer('presetColor')),
           presetSize: s.number('presetTextSize').clamp(7.0, 30.0),
           presetBold: s.flag('presetBold'),
+          presetFull: s.integer('presetShade') == 0,
           gridMin: gridMin,
           hover: _pos,
           tipBg: tipBg,
@@ -293,6 +294,7 @@ class _BgPainter extends CustomPainter {
   final Color presetColor;
   final double presetSize;
   final bool presetBold;
+  final bool presetFull; // shade the whole graph height, not only the target range
   final int gridMin;
   final Offset? hover;
   final int tipBg; // 0 nothing, 1 value, 2 value and time, 3 time
@@ -342,6 +344,7 @@ class _BgPainter extends CustomPainter {
     required this.presetColor,
     required this.presetSize,
     required this.presetBold,
+    required this.presetFull,
     required this.gridMin,
     required this.hover,
     required this.tipBg,
@@ -476,8 +479,8 @@ class _BgPainter extends CustomPainter {
       }
     }
 
-    // Presets (Loop overrides, Trio temp targets): their target range shaded
-    // over the time they run, a line along the top and their name.
+    // Presets (Loop overrides, Trio temp targets): the whole graph (or only their
+    // target range) shaded over the time they run, a line along the top and their name.
     if (presets) {
       final list = treatments.where((t) => t.isPreset).toList()..sort((a, b) => a.t.compareTo(b.t));
       for (var i = 0; i < list.length; i++) {
@@ -490,7 +493,9 @@ class _BgPainter extends CustomPainter {
         final x1 = math.max(left, x(p.t));
         final x2 = math.min(left + w, x(end));
         if (x2 - x1 < 1) continue;
-        if (p.targetLo != null && p.targetHi != null) {
+        if (presetFull) {
+          canvas.drawRect(Rect.fromLTRB(x1, top, x2, plotBottom), Paint()..color = presetColor.withValues(alpha: 0.16));
+        } else if (p.targetLo != null && p.targetHi != null) {
           final yHi = y(math.max(p.targetHi!, p.targetLo! + 2));
           final yLo = y(p.targetLo!);
           canvas.drawRect(Rect.fromLTRB(x1, yHi, x2, yLo), Paint()..color = presetColor.withValues(alpha: 0.16));
@@ -948,6 +953,8 @@ List<Widget> basalSettings() => [
 /// Presets (overrides, temp targets) and the profile name on the graph.
 List<Widget> presetSettings() => [
       setSwitch('Presets on the graph', 'presetShow', hint: 'Loop overrides and Trio temp targets: name, target range and time'),
+      setChoice('Preset shading', 'presetShade', const ['Over the whole graph', 'Only the target range'],
+          hint: 'Shaded for the time the override or temp target runs'),
       StepRow(
         label: 'Preset name size',
         value: '${app.settings.number('presetTextSize').round()} px',
