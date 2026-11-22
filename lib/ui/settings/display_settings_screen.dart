@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../logic/glucose.dart';
@@ -118,28 +119,54 @@ List<Widget> _buttonRows() {
 
 /// The graph: a few main choices, and a small page for each kind of marker.
 SettingsGroup graphGroup() => SettingsGroup('Graph', icon: Icons.show_chart, summary: () {
-      final top = app.settings.number('graphTop');
-      final dots = const ['small', 'medium', 'large', 'extra large'][app.settings.integer('dotSize').clamp(0, 3)];
-      return 'Top ${top <= 0 ? 'auto' : fmtBg(top, app.mmol)} · $dots dots · prediction ${_onOff('showPrediction')}';
+      final s = app.settings;
+      final dots = const ['small', 'medium', 'large', 'extra large'][s.integer('dotSize').clamp(0, 3)];
+      final scale = s.graphFixed ? '${_scaleV(s.graphMinMg)}–${_scaleV(s.graphMaxMg)}' : 'dynamic';
+      return 'Scale $scale · $dots dots · prediction ${_onOff('showPrediction')}';
     }, rows: (_) {
       final s = app.settings;
-      // Top of the graph: auto, or a fixed value (stored in mg/dL).
-      final topsMmol = [0.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0];
-      final topsMg = [0.0, 180.0, 200.0, 240.0, 280.0, 320.0, 400.0];
-      final tops = s.mmol ? topsMmol.map((v) => v * mgPerMmol).toList() : topsMg;
-      final topLabels = (s.mmol ? topsMmol : topsMg).map((v) => v == 0 ? 'Auto' : v.toStringAsFixed(0)).toList();
-      var topIndex = 0;
-      for (var i = 0; i < tops.length; i++) {
-        if ((tops[i] - s.number('graphTop')).abs() < 1) topIndex = i;
-      }
+      final u = s.mmol ? 'Mmol' : 'Mg';
+      final unit = s.mmol ? 'mmol/L' : 'mg/dL';
+      // Min and max move by 0.5 mmol/L or 10 mg/dL; stored per unit.
+      final inc = s.mmol ? 0.5 : 10.0;
+      final steps = s.mmol ? const [0.5, 1.0, 2.0] : const [10.0, 20.0, 40.0];
+      String f(double v) => s.mmol ? (v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)) : v.round().toString();
+      final mn = s.graphMinMg / (s.mmol ? mgPerMmol : 1), mx = s.graphMaxMg / (s.mmol ? mgPerMmol : 1);
+      var stepIdx = steps.indexWhere((v) => (v - s.number('graphStep$u')).abs() < 0.01);
+      if (stepIdx < 0) stepIdx = 0;
       return [
         ChoiceRow(
-          label: 'Top of graph',
-          hint: 'Auto: just above your high line, higher when readings go above it',
-          options: topLabels,
-          index: topIndex,
-          onChanged: (i) => app.change((x) => x.set('graphTop', tops[i])),
+          label: 'Glucose scale',
+          hint: s.graphFixed
+              ? 'Always from the minimum to the maximum below'
+              : 'Fits the readings of the time shown (3 h with a 12.5 high: top at 13). Never below your high line',
+          options: const ['Dynamic', 'Fixed'],
+          index: s.graphFixed ? 1 : 0,
+          onChanged: (i) => app.change((x) => x.set('graphScale', i)),
         ),
+        if (!s.graphFixed)
+          ChoiceRow(
+            label: 'Dynamic step ($unit)',
+            hint: 'The top is rounded up to this (14.5 → 15 with ${f(steps[0])})',
+            options: steps.map(f).toList(),
+            index: stepIdx,
+            onChanged: (i) => app.change((x) => x.set('graphStep$u', steps[i])),
+          ),
+        StepRow(
+          label: 'Minimum ($unit)',
+          hint: s.graphFixed ? 'Bottom of the graph' : 'Bottom of the graph, lower only when a reading is lower',
+          value: f(mn),
+          onMinus: () => app.change((x) => x.set('graphMin$u', math.max(s.mmol ? 0.5 : 10.0, mn - inc))),
+          onPlus: () => app.change((x) => x.set('graphMin$u', math.min(mx - inc, mn + inc))),
+        ),
+        if (s.graphFixed)
+          StepRow(
+            label: 'Maximum ($unit)',
+            hint: 'Top of the graph',
+            value: f(mx),
+            onMinus: () => app.change((x) => x.set('graphMax$u', math.max(mn + inc, mx - inc))),
+            onPlus: () => app.change((x) => x.set('graphMax$u', math.min(s.mmol ? 30.0 : 540.0, mx + inc))),
+          ),
         setChoice('Graph height', 'graphFit', const ['Fit the screen on a computer', 'Always fit the screen', 'Fixed (set in Day view layout)'],
             hint: 'Fit: the graph uses the room left, so the whole page shows without scrolling'),
         setChoice('Dot size', 'dotSize', const ['Small', 'Medium', 'Large', 'Extra large']),
@@ -195,3 +222,9 @@ SettingsGroup screenSaverGroup() => SettingsGroup('Screen saver', icon: Icons.sc
           setSwitch('Zone colours', 'ssZoneColor', hint: 'Off: plain grey'),
           LinkRow(label: 'Start the screen saver now', onTap: app.startScreenSaver),
         ]);
+
+String _scaleV(double mg) {
+  final m = app.settings.mmol;
+  final v = m ? mg / mgPerMmol : mg;
+  return m ? (v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)) : v.round().toString();
+}

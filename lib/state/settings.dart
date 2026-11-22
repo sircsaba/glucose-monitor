@@ -260,7 +260,11 @@ class Settings {
     // Graph
     'graphHours': 3,
     'graphButtons': [1, 2, 3, 6, 12], // the 5 buttons above the graph, in hours
-    'graphTop': 0, // 0 = auto, else the top of the graph in mg/dL
+    'graphTop': 0, // old setting (0 = auto, else the top in mg/dL): only read to start the scale below
+    // Glucose scale of the graph, kept per unit. Dynamic: fits the readings of the time shown, rounded
+    // to the step (never lower than the high line); fixed: always min to max.
+    'graphMaxMmol': 14.0, 'graphMinMmol': 2.0, 'graphStepMmol': 0.5,
+    'graphMaxMg': 250.0, 'graphMinMg': 40.0, 'graphStepMg': 10.0,
     'dotSize': 0, // 0 small, 1 medium, 2 large
     // Monitor Glucose Plus: Loop remote control limits and name.
     'remoteMaxBolus': 2.0,
@@ -557,6 +561,17 @@ class Settings {
   void set(String k, dynamic value) => v[k] = value;
 
   bool get mmol => flag('mmol');
+
+  /// Graph scale: fixed (min to max) or dynamic (fits the readings shown). Someone who had
+  /// chosen a fixed top before keeps a fixed scale with that top until they change it.
+  bool get graphFixed => v.containsKey('graphScale') ? integer('graphScale') == 1 : number('graphTop') > 0;
+  String get _gu => mmol ? 'Mmol' : 'Mg';
+  double get graphMaxMg {
+    if (!v.containsKey('graphMax$_gu') && !v.containsKey('graphScale') && number('graphTop') > 0) return number('graphTop');
+    return number('graphMax$_gu') * (mmol ? mgPerMmol : 1);
+  }
+  double get graphMinMg => number('graphMin$_gu') * (mmol ? mgPerMmol : 1);
+  double get graphStepMg => number('graphStep$_gu') * (mmol ? mgPerMmol : 1);
 
   Map<String, dynamic> toJson() => {
         'v': v,

@@ -149,7 +149,10 @@ class _BgChartState extends State<BgChart> {
           showTreat: s.flag('showTreatments'),
           h24: s.flag('time24'),
           now: viewNow,
-          topMg: s.number('graphTop'),
+          fixedScale: s.graphFixed,
+          scaleMinMg: s.graphMinMg,
+          scaleMaxMg: s.graphMaxMg,
+          scaleStepMg: s.graphStepMg,
           dotScale: const [1.0, 1.4, 1.9, 2.5][s.integer('dotSize').clamp(0, 3)],
           treatScale: (s.integer('treatSize') / 100.0).clamp(0.5, 3.0),
           treatOnLine: s.integer('treatPlace') == 1,
@@ -269,7 +272,8 @@ class _BgPainter extends CustomPainter {
   final bool showTreat;
   final bool h24;
   final DateTime now;
-  final double topMg; // 0 = auto
+  final bool fixedScale; // false: fits the readings shown
+  final double scaleMinMg, scaleMaxMg, scaleStepMg;
   final double dotScale;
   final double treatScale;
   final bool treatOnLine;
@@ -319,7 +323,10 @@ class _BgPainter extends CustomPainter {
     required this.showTreat,
     required this.h24,
     required this.now,
-    required this.topMg,
+    required this.fixedScale,
+    required this.scaleMinMg,
+    required this.scaleMaxMg,
+    required this.scaleStepMg,
     required this.dotScale,
     required this.treatScale,
     required this.treatOnLine,
@@ -410,19 +417,27 @@ class _BgPainter extends CustomPainter {
 
     final visible = entries.where((e) => e.t.isAfter(tStart) && !e.t.isAfter(tEnd)).toList();
     final rr = activeRange(ranges, now);
-    // Top of the graph: fixed from settings, or just above the high line and
-    // the highest reading. Rounded up to the next grid line.
+    // Glucose scale (Settings › Display & graph › Graph). Fixed: min to max.
+    // Dynamic: fits the readings of the time shown, rounded to the step (14.5 → 15
+    // with 0.5 steps), never below the high line; the bottom is the min, lower only
+    // when a reading is lower.
     final gridStep = mmol ? 2 * mgPerMmol : 40.0;
-    final minMg = mmol ? 2 * mgPerMmol : 40.0;
-    var maxMg = topMg > 0 ? topMg : math.max(rr.yelHi, mmol ? 10 * mgPerMmol : 200.0);
-    if (topMg <= 0) {
+    final step = scaleStepMg > 0 ? scaleStepMg : (mmol ? mgPerMmol / 2 : 10.0);
+    double up(double mg) => (mg / step - 1e-6).ceil() * step;
+    double down(double mg) => (mg / step + 1e-6).floor() * step;
+    var minMg = scaleMinMg > 0 ? scaleMinMg : (mmol ? 2 * mgPerMmol : 40.0);
+    var maxMg = scaleMaxMg > minMg ? scaleMaxMg : minMg + gridStep * 3;
+    if (!fixedScale) {
+      var hiV = rr.yelHi, loV = minMg;
       for (final e in visible) {
-        if (e.mg + 5 > maxMg) maxMg = e.mg + 5;
+        if (e.mg > hiV) hiV = e.mg;
+        if (e.mg < loV) loV = e.mg;
       }
       // Basal at the top: room above its glucose line.
-      if (showBasal && basalTop) maxMg = math.max(maxMg, basalFromMg + gridStep * 0.9);
-      // Round up to the next grid line (10, 12, 14… mmol/L).
-      maxMg = minMg + ((maxMg - minMg) / gridStep - 0.01).ceil() * gridStep;
+      if (showBasal && basalTop) hiV = math.max(hiV, basalFromMg + gridStep * 0.9);
+      maxMg = up(hiV);
+      minMg = math.min(minMg, down(loV));
+      if (maxMg - minMg < step) maxMg = minMg + step;
     }
     double y(double mg) => top + (1 - (mg.clamp(minMg, maxMg) - minMg) / (maxMg - minMg)) * plotH;
 
@@ -453,13 +468,22 @@ class _BgPainter extends CustomPainter {
     final gridPaint = Paint()
       ..color = const Color(0xFF3A4350)
       ..strokeWidth = 1;
-    for (var k = 0; k < 40; k++) {
-      final mg = minMg + k * gridStep;
-      if (mg > maxMg + 0.5) break;
-      final label = mmol ? (2 + 2 * k).toString() : (40 + 40 * k).toString();
-      if (grid) _dotted(canvas, Offset(left, y(mg)), Offset(left + w, y(mg)), gridPaint);
-      _text(canvas, label, Offset(left - 4, y(mg)), right: true);
+    // Lines on round values (every 2 mmol/L or 40 mg/dL) from the bottom up, and
+    // the top labelled too when it is not one of them (15, 13…).
+    String lab(double mg) {
+      final v = mmol ? mg / mgPerMmol : mg;
+      return (v - v.roundToDouble()).abs() < 0.05 ? v.round().toString() : v.toStringAsFixed(1);
     }
+    final first = (minMg / gridStep - 0.01).ceil() * gridStep;
+    for (var k = 0; k < 60; k++) {
+      final mg = first + k * gridStep;
+      if (mg > maxMg + 0.5) break;
+      if (grid) _dotted(canvas, Offset(left, y(mg)), Offset(left + w, y(mg)), gridPaint);
+      _text(canvas, lab(mg), Offset(left - 4, y(mg)), right: true);
+    }
+    if ((first - minMg).abs() > gridStep * 0.3) _text(canvas, lab(minMg), Offset(left - 4, y(minMg)), right: true);
+    final lastLine = first + ((maxMg - first) / gridStep + 0.01).floor() * gridStep;
+    if (maxMg - lastLine > gridStep * 0.3) _text(canvas, lab(maxMg), Offset(left - 4, y(maxMg)), right: true);
 
     // Vertical grid every [gridMin] minutes (set per graph button), dotted.
     // Time labels are spread so they never overlap.
