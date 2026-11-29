@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MG Lite</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MG Lite">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  /* MG Lite: Monitor Glucose for old iPads (iOS 12 Safari). Plain JS, no build step. */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #e6edf3;
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-user-select: none; user-select: none; }
+  #dimmer { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; pointer-events: none; display: none; z-index: 50; }
+  body.night .bgv, body.night .arrow { color: #c0392b !important; }
+  #app { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; height: 100%;
+    padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom) 14px; }
+  .row { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .grow { -webkit-flex: 1; flex: 1; }
+  .card { background: #161a21; border-radius: 16px; padding: 14px 16px; margin-top: 12px; }
+  .top { padding-top: 10px; }
+  .title { font-weight: 700; font-size: 18px; }
+  .iconbtn { width: 44px; height: 44px; border-radius: 22px; background: #1c2129; color: #4c9aff; border: 0;
+    font-size: 22px; margin-left: 8px; }
+  .hero { text-align: center; }
+  .bgline { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center;
+    -webkit-align-items: baseline; align-items: baseline; }
+  .bgv { font-size: 150px; font-weight: 800; line-height: 1; letter-spacing: -3px; }
+  .arrow { font-size: 90px; font-weight: 800; margin-left: 14px; }
+  .sub { color: #8b949e; font-size: 20px; margin-top: 4px; }
+  .stats { display: -webkit-flex; display: flex; -webkit-justify-content: space-around; justify-content: space-around; margin-top: 12px; }
+  .stat { text-align: center; }
+  .stat b { display: block; font-size: 26px; color: #e6edf3; }
+  .stat span { font-size: 13px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; }
+  .ovr { margin-top: 10px; color: #c9a7ff; font-size: 16px; }
+  .warn { margin-top: 8px; color: #ff9f0a; font-size: 16px; }
+  .ranges { display: -webkit-flex; display: flex; }
+  .ranges button { -webkit-flex: 1; flex: 1; margin-right: 8px; height: 40px; border: 0; border-radius: 10px;
+    background: #262b34; color: #fff; font-size: 17px; font-weight: 700; }
+  .ranges button:last-child { margin-right: 0; }
+  .ranges button.on { background: #0a84ff; }
+  #graphWrap { -webkit-flex: 1; flex: 1; min-height: 220px; position: relative; margin-top: 10px; }
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  .foot { color: #6e7681; font-size: 12px; text-align: center; padding: 8px 0 10px; }
+  .banner { background: #ff453a; color: #fff; text-align: center; font-weight: 700; font-size: 20px; padding: 14px;
+    border-radius: 14px; margin-top: 12px; display: none; }
+  .banner button { margin-left: 12px; background: #fff; color: #000; border: 0; border-radius: 10px; padding: 8px 14px;
+    font-size: 17px; font-weight: 700; }
+  .tap { background: #0a84ff; color: #fff; text-align: center; padding: 12px; border-radius: 12px; margin-top: 12px;
+    font-size: 17px; font-weight: 600; }
+  /* settings */
+  #settings { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; overflow-y: auto;
+    -webkit-overflow-scrolling: touch; display: none; padding: 20px 18px 40px; }
+  #settings h2 { margin: 8px 0 4px; }
+  #settings h3 { margin: 22px 0 6px; color: #8b949e; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }
+  .fld { background: #161a21; border-radius: 12px; padding: 12px 14px; margin-top: 8px; }
+  .fld label { display: block; font-size: 14px; color: #8b949e; margin-bottom: 6px; }
+  .fld input[type=text], .fld input[type=password], .fld input[type=number], .fld select {
+    width: 100%; font-size: 18px; padding: 10px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117;
+    color: #e6edf3; -webkit-appearance: none; }
+  .fld .inline { display: -webkit-flex; display: flex; }
+  .fld .inline > * { -webkit-flex: 1; flex: 1; margin-right: 8px; }
+  .fld .inline > *:last-child { margin-right: 0; }
+  .chk { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; font-size: 18px; }
+  .chk input { width: 24px; height: 24px; margin-right: 10px; }
+  .btn { display: block; width: 100%; margin-top: 14px; height: 50px; border: 0; border-radius: 12px; background: #0a84ff;
+    color: #fff; font-size: 18px; font-weight: 700; }
+  .btn.sec { background: #262b34; }
+  .msg { margin-top: 10px; font-size: 16px; }
+  .hint { color: #8b949e; font-size: 14px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="dimmer"></div>
+<div id="app">
+  <div class="row top">
+    <div class="title grow" id="siteName">MG Lite</div>
+    <button class="iconbtn" id="nightBtn" title="Night mode">&#9790;</button>
+    <button class="iconbtn" id="setBtn" title="Settings">&#9881;</button>
+  </div>
+  <div class="banner" id="alarm"><span id="alarmText"></span><button id="snoozeBtn">Snooze</button></div>
+  <div class="tap" id="tapToStart">Tap here once to turn on alarm sounds and keep the screen awake</div>
+  <div class="card hero">
+    <div class="bgline"><div class="bgv" id="bg">--</div><div class="arrow" id="arrow"></div></div>
+    <div class="sub" id="sub">Connecting…</div>
+    <div class="stats" id="stats"></div>
+    <div class="ovr" id="ovr"></div>
+    <div class="warn" id="warn"></div>
+  </div>
+  <div class="card grow" style="display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;">
+    <div class="ranges" id="ranges"></div>
+    <div id="graphWrap"><canvas id="graph"></canvas></div>
+  </div>
+  <div class="foot">MG Lite v1.0.0 · <span id="updated"></span></div>
+</div>
+
+<div id="settings">
+  <div class="row"><h2 class="grow">Settings</h2><button class="iconbtn" id="closeSet">&#10005;</button></div>
+  <h3>Your site</h3>
+  <div class="fld"><label>Address (your Nightscout or Monitor Glucose server)</label>
+    <input type="text" id="sUrl" placeholder="https://yoursite.example.com" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div class="fld"><label>Token or API secret</label>
+    <input type="password" id="sSecret" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="chk" style="margin-top:10px"><input type="checkbox" id="sIsSecret"><span>This is the API secret (not a token)</span></div>
+    <div class="hint">A read-only token is safer on a bedside iPad.</div></div>
+  <h3>Display</h3>
+  <div class="fld"><div class="chk"><input type="checkbox" id="sMmol"><span>mmol/L</span></div></div>
+  <div class="fld"><label>Graph buttons (minutes)</label>
+    <div class="inline"><input type="number" id="sR0"><input type="number" id="sR1"><input type="number" id="sR2"><input type="number" id="sR3"></div>
+    <div class="hint">Four buttons, like MG Loop. 30, 60, 120, 180 = 30m · 1h · 2h · 3h.</div></div>
+  <div class="fld"><div class="chk"><input type="checkbox" id="sPred"><span>Show the loop's prediction</span></div>
+    <div class="chk" style="margin-top:10px"><input type="checkbox" id="sTreat"><span>Show carbs and boluses on the graph</span></div></div>
+  <div class="fld"><label>Night mode brightness (%)</label><input type="number" id="sDim" min="15" max="100"></div>
+  <h3>Alarms (sound on this iPad)</h3>
+  <div class="fld"><div class="chk"><input type="checkbox" id="sAlarms"><span>Alarms on</span></div>
+    <div class="inline" style="margin-top:10px">
+      <div><label>Urgent low</label><input type="number" id="sUrgent" step="0.1"></div>
+      <div><label>Low</label><input type="number" id="sLow" step="0.1"></div>
+      <div><label>High</label><input type="number" id="sHigh" step="0.1"></div>
+      <div><label>No data (min)</label><input type="number" id="sStale"></div>
+    </div>
+    <div class="hint">Levels in the unit chosen above. Keep the iPad plugged in, Auto-Lock off, volume up and silent mode off.</div></div>
+  <button class="btn" id="saveSet">Save</button>
+  <button class="btn sec" id="testSet">Test the connection</button>
+  <div class="msg" id="setMsg"></div>
+  <h3>Keep it on the iPad</h3>
+  <div class="hint">In Safari tap Share → Add to Home Screen. Open MG Lite from the Home Screen icon (full screen).
+    In Settings → Display &amp; Brightness set Auto-Lock to Never. MG Lite also keeps the screen awake after the first tap.</div>
+  <div class="hint" style="margin-top:14px">MG Lite v1.0.0. Not a medical device.</div>
+</div>
+
+<video id="awake" playsinline muted loop style="position:absolute;width:1px;height:1px;opacity:0.01;left:0;top:0"
+  src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMpbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlN0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHLbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABdm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATZzdGJsAAAAtnN0c2QAAAAAAAAAAQAAAKZhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALGF2Y0MBQsAK/+EAFWdCwAraewEQAAADABAAAAMAIPEiagEABGjOD8gAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAKMAAACjAAAAAYc3R0cwAAAAAAAAABAAAAAgAAQAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAAoMAAAAJAAAAFHN0Y28AAAAAAAAAAQAAA1kAAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAAClG1kYXQAAAJtBgX//2ncRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9MSBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgxOjB4MSBtZT1oZXggc3VibWU9MiBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0wIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MCA4eDhkY3Q9MCBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0wIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9MTAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4wMACAAAAADmWIhAW///8PRQABT3+AAAAABUGaIBX1"></video>
+
+<script>
+'use strict';
+var VERSION = '1.0.0';
+var MGDL = 18.0182;
+var DEF = { url: '', secret: '', isSecret: false, mmol: true, ranges: [30, 60, 120, 180], range: 180, pred: true, treat: true,
+  dim: 55, alarms: true, urgent: 55, low: 70, high: 250, stale: 20, night: false };
+var S = load();
+var entries = [];        // {t (ms), v (mg/dL), dir}
+var status = {};         // loop details
+var treatments = [];     // {t, carbs, insulin, auto}
+var lastOk = 0, lastErr = '', snoozeUntil = 0, audioCtx = null, unlocked = false;
+
+function load() {
+  var s = {};
+  try { s = JSON.parse(localStorage.getItem('mglite') || '{}'); } catch (e) { s = {}; }
+  var o = {}; for (var k in DEF) o[k] = (s[k] === undefined) ? DEF[k] : s[k];
+  return o;
+}
+function save() { try { localStorage.setItem('mglite', JSON.stringify(S)); } catch (e) {} }
+function $(id) { return document.getElementById(id); }
+function fmt(mg) { return S.mmol ? (mg / MGDL).toFixed(1) : String(Math.round(mg)); }
+function toUnit(mg) { return S.mmol ? mg / MGDL : mg; }
+function fromUnit(v) { return S.mmol ? v * MGDL : v; }
+function unit() { return S.mmol ? 'mmol/L' : 'mg/dL'; }
+function rangeLabel(m) { return m < 60 ? m + 'm' : (m % 60 === 0 ? (m / 60) + 'h' : (m / 60).toFixed(1) + 'h'); }
+function base() { var u = (S.url || '').trim(); if (!u) return ''; if (!/^https?:\/\//.test(u)) u = 'https://' + u; return u.replace(/\/+$/, ''); }
+
+// ---- SHA-1 (for the API secret header; small, synchronous, works without https crypto)
+function sha1(str) {
+  var utf8 = unescape(encodeURIComponent(str)), i, j, n = utf8.length, w = [], H = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
+  var words = [];
+  for (i = 0; i < n; i++) words[i >> 2] |= utf8.charCodeAt(i) << (24 - (i % 4) * 8);
+  words[n >> 2] |= 0x80 << (24 - (n % 4) * 8);
+  words[(((n + 8) >> 6) + 1) * 16 - 1] = n * 8;
+  function rol(x, c) { return (x << c) | (x >>> (32 - c)); }
+  for (i = 0; i < words.length; i += 16) {
+    var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4];
+    for (j = 0; j < 80; j++) {
+      w[j] = j < 16 ? (words[i + j] | 0) : rol(w[j - 3] ^ w[j - 8] ^ w[j - 14] ^ w[j - 16], 1);
+      var f = j < 20 ? ((b & c) | (~b & d)) + 0x5A827999 : j < 40 ? (b ^ c ^ d) + 0x6ED9EBA1 : j < 60 ? ((b & c) | (b & d) | (c & d)) + 0x8F1BBCDC : (b ^ c ^ d) + 0xCA62C1D6;
+      var t = (rol(a, 5) + f + e + w[j]) | 0;
+      e = d; d = c; c = rol(b, 30); b = a; a = t;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0;
+  }
+  return H.map(function (x) { return ('00000000' + (x >>> 0).toString(16)).slice(-8); }).join('');
+}
+
+function get(path, q) {
+  var b = base(); if (!b) return Promise.reject(new Error('Set the site address in Settings'));
+  q = q || {};
+  var headers = { 'Accept': 'application/json' };
+  if (S.secret) { if (S.isSecret) headers['api-secret'] = sha1(S.secret); else q.token = S.secret; }
+  var qs = Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
+  var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+  return fetch(b + path + (qs ? '?' + qs : ''), { headers: headers, cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+    .then(function (r) {
+      clearTimeout(timer);
+      if (r.status === 401) throw new Error('Not authorised: check the token or API secret');
+      if (!r.ok) throw new Error('The site answered HTTP ' + r.status);
+      return r.json();
+    }, function (e) { clearTimeout(timer); throw new Error('Cannot reach the site'); });
+}
+
+// ---- data
+var DIRS = { DoubleUp: '⇈', SingleUp: '↑', FortyFiveUp: '↗', Flat: '→', FortyFiveDown: '↘', SingleDown: '↓', DoubleDown: '⇊' };
+function addEntries(list) {
+  var seen = {}; entries.forEach(function (e) { seen[Math.round(e.t / 30000)] = 1; });
+  (list || []).forEach(function (x) {
+    var t = x.date || (x.dateString ? Date.parse(x.dateString) : 0), v = x.sgv;
+    if (!t || !v || v < 20) return;
+    var k = Math.round(t / 30000); if (seen[k]) return; seen[k] = 1;
+    entries.push({ t: t, v: v, dir: x.direction || '' });
+  });
+  entries.sort(function (a, b) { return a.t - b.t; });
+  var cut = Date.now() - 25 * 3600 * 1000; while (entries.length && entries[0].t < cut) entries.shift();
+}
+function num(x) { var n = typeof x === 'number' ? x : parseFloat(x); return isNaN(n) ? null : n; }
+function time(x) { var t = typeof x === 'number' ? x : Date.parse(x || ''); return isNaN(t) ? null : t; }
+function parseStatus(list) {
+  var s = { pred: [], predStart: null };
+  (list || []).forEach(function (ds) {
+    var o = ds.openaps, l = ds.loop, ov = ds.override;
+    if (o && !s.loopTime) {
+      var iob = o.iob; if (iob && iob.length) iob = iob[0]; if (iob) s.iob = num(iob.iob);
+      var sug = o.suggested;
+      if (sug) { s.cob = num(sug.COB); if (sug.predBGs) ['COB', 'UAM', 'IOB', 'ZT'].forEach(function (k) {
+        if (sug.predBGs[k] && sug.predBGs[k].length && !s.pred.length) s.pred = sug.predBGs[k].map(num); });
+        s.predStart = time(sug.deliverAt) || time(sug.timestamp); s.predStep = 5; }
+      var en = o.enacted; if (en) { s.basal = num(en.rate); s.loopTime = time(en.timestamp) || time(en.deliverAt); }
+      s.loopTime = s.loopTime || s.predStart || time(ds.created_at);
+    }
+    if (l && !s.loopTime) {
+      if (l.iob) s.iob = num(l.iob.iob); if (l.cob) s.cob = num(l.cob.cob);
+      if (l.predicted && l.predicted.values) { s.pred = l.predicted.values.map(num); s.predStart = time(l.predicted.startDate); s.predStep = 5; }
+      if (l.enacted) s.basal = num(l.enacted.rate);
+      s.loopTime = time(l.timestamp) || time(ds.created_at);
+      if (l.failureReason) s.failure = String(l.failureReason);
+    }
+    if (ov && s.ovSeen === undefined) {
+      s.ovSeen = true;
+      var start = time(ov.timestamp), secs = num(ov.duration);
+      s.ovActive = ov.active === true; s.ovName = ov.name || ''; s.ovStart = start;
+      s.ovEnd = (start && secs && secs > 0 && secs < 7 * 86400) ? start + secs * 1000 : null;
+      if (s.ovEnd && s.ovEnd < Date.now()) s.ovActive = false;
+    }
+    var p = ds.pump;
+    if (p && s.reservoir === undefined) s.reservoir = p.reservoir_display_override || num(p.reservoir);
+  });
+  return s;
+}
+function parseTreatments(list) {
+  return (list || []).map(function (x) {
+    var t = time(x.created_at) || time(x.timestamp) || x.date; if (!t) return null;
+    var c = num(x.carbs), i = num(x.insulin);
+    if (!(c > 0) && !(i > 0)) return null;
+    var auto = /SMB|Automatic|auto/i.test((x.eventType || '') + ' ' + (x.notes || '') + ' ' + (x.automatic ? 'auto' : ''));
+    return { t: t, carbs: c > 0 ? c : 0, insulin: i > 0 ? i : 0, auto: auto };
+  }).filter(function (x) { return x; });
+}
+
+var busy = false, lastTreat = 0;
+function refresh() {
+  if (busy || !base()) { render(); return; }
+  busy = true;
+  var since = entries.length ? entries[entries.length - 1].t : Date.now() - 24 * 3600 * 1000;
+  var jobs = [
+    get('/api/v1/entries/sgv.json', { 'find[date][$gt]': String(since), count: '1500' }).then(addEntries),
+    get('/api/v1/devicestatus.json', { count: '20' }).then(function (j) { status = parseStatus(j); })
+  ];
+  if (Date.now() - lastTreat > 4 * 60000) {
+    var from = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    jobs.push(get('/api/v1/treatments.json', { 'find[created_at][$gte]': from, count: '500' }).then(function (j) {
+      treatments = parseTreatments(j); lastTreat = Date.now(); }));
+  }
+  Promise.all(jobs).then(function () { lastOk = Date.now(); lastErr = ''; }, function (e) { lastErr = e.message; })
+    .then(function () { busy = false; render(); checkAlarms(); });
+}
+
+// ---- screen
+function color(v) { return v <= S.low ? '#ff453a' : v >= S.high ? '#ff9f0a' : '#30d158'; }
+function render() {
+  var now = Date.now(), last = entries[entries.length - 1], prev = entries[entries.length - 2];
+  if (last) {
+    var age = Math.floor((now - last.t) / 60000), old = age >= 15;
+    $('bg').textContent = fmt(last.v); $('bg').style.color = old ? '#6e7681' : color(last.v);
+    $('bg').style.textDecoration = old ? 'line-through' : 'none';
+    $('arrow').textContent = old ? '' : (DIRS[last.dir] || '');
+    var delta = '';
+    if (prev && last.t - prev.t < 16 * 60000) {
+      var dv = (last.v - prev.v) * (5 * 60000) / Math.max(60000, last.t - prev.t);
+      delta = (dv >= 0 ? '+' : '−') + (S.mmol ? Math.abs(dv / MGDL).toFixed(1) : Math.abs(Math.round(dv))) + ' · ';
+    }
+    $('sub').textContent = delta + unit() + ' · ' + (age < 1 ? 'just now' : age + ' min ago');
+  } else {
+    $('bg').textContent = '--'; $('arrow').textContent = ''; $('sub').textContent = base() ? 'Waiting for readings…' : 'Open Settings (⚙) to set your site';
+  }
+  var st = [];
+  if (status.iob != null) st.push(['IOB', status.iob.toFixed(2) + ' U']);
+  if (status.cob != null) st.push(['COB', Math.round(status.cob) + ' g']);
+  if (status.basal != null) st.push(['Basal', status.basal.toFixed(2)]);
+  if (status.loopTime) { var la = Math.floor((now - status.loopTime) / 60000); st.push(['Loop', la < 1 ? 'now' : la + ' min']); }
+  if (status.reservoir != null && status.reservoir !== '') st.push(['Pump', typeof status.reservoir === 'number' ? Math.round(status.reservoir) + ' U' : status.reservoir]);
+  $('stats').innerHTML = st.map(function (x) { return '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
+  $('ovr').textContent = status.ovActive ? ('Override: ' + (status.ovName || 'on') + (status.ovEnd ? ' until ' + new Date(status.ovEnd).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')) : '';
+  var w = [];
+  if (lastErr) w.push(lastErr);
+  if (status.loopTime && now - status.loopTime > 20 * 60000) w.push('Loop has not run for ' + Math.floor((now - status.loopTime) / 60000) + ' min');
+  $('warn').textContent = w.join(' · ');
+  $('updated').textContent = lastOk ? 'updated ' + new Date(lastOk).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  renderRanges(); drawGraph();
+}
+function renderRanges() {
+  var h = '';
+  S.ranges.forEach(function (m, i) { h += '<button data-m="' + m + '" class="' + (m === S.range ? 'on' : '') + '">' + rangeLabel(m) + '</button>'; });
+  $('ranges').innerHTML = h;
+}
+$('ranges').addEventListener('click', function (e) {
+  var m = e.target && e.target.getAttribute('data-m'); if (!m) return;
+  S.range = parseInt(m, 10); save(); render();
+});
+
+function drawGraph() {
+  var cv = $('graph'), wrap = $('graphWrap'), dpr = window.devicePixelRatio || 1;
+  var W = wrap.clientWidth, H = wrap.clientHeight; if (!W || !H) return;
+  cv.width = W * dpr; cv.height = H * dpr; var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  var now = Date.now(), span = S.range * 60000, predMs = S.pred ? Math.min(60, Math.max(15, S.range / 3)) * 60000 : 0;
+  var t0 = now - span, t1 = now + predMs, L = 6, R = W - 38, T = 6, B = H - 22;
+  var pts = entries.filter(function (e) { return e.t >= t0; });
+  var hiV = Math.max(S.high, 180), loV = 40;
+  pts.forEach(function (e) { if (e.v > hiV) hiV = e.v; if (e.v < loV) loV = e.v; });
+  var step = S.mmol ? MGDL : 20; hiV = Math.ceil((hiV + 5) / step) * step; loV = Math.max(36, Math.floor(loV / step) * step);
+  if (S.mmol) { hiV = Math.ceil(hiV / MGDL) * MGDL; loV = Math.floor(loV / MGDL) * MGDL; }
+  var X = function (t) { return L + (t - t0) / (t1 - t0) * (R - L); }, Y = function (v) { return B - (v - loV) / (hiV - loV) * (B - T); };
+  // override shading over the whole graph
+  if (status.ovSeen && status.ovStart) {
+    var oa = Math.max(t0, status.ovStart), ob = Math.min(t1, status.ovEnd || (status.ovActive ? t1 : status.ovStart));
+    if (ob > oa) { g.fillStyle = 'rgba(163,113,247,0.16)'; g.fillRect(X(oa), T, X(ob) - X(oa), B - T); }
+  }
+  g.fillStyle = 'rgba(48,209,88,0.12)'; g.fillRect(L, Y(Math.min(S.high, 180)), R - L, Y(S.low) - Y(Math.min(S.high, 180)));
+  g.fillStyle = 'rgba(255,255,255,0.04)'; g.fillRect(X(now), T, R - X(now), B - T);
+  g.font = '12px -apple-system, Helvetica, Arial'; g.fillStyle = '#8b949e'; g.strokeStyle = '#30363d'; g.lineWidth = 1;
+  var gs = S.mmol ? 2 * MGDL : 50;
+  for (var v = Math.ceil(loV / gs) * gs; v <= hiV; v += gs) {
+    g.beginPath(); g.setLineDash([2, 4]); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.setLineDash([]);
+    g.fillText(S.mmol ? String(Math.round(v / MGDL)) : String(v), R + 6, Y(v) + 4);
+  }
+  var tick = span <= 3600000 ? 15 * 60000 : span <= 3 * 3600000 ? 30 * 60000 : span <= 6 * 3600000 ? 3600000 : 3 * 3600000;
+  for (var tt = Math.ceil(t0 / tick) * tick; tt <= now; tt += tick) {
+    var d = new Date(tt), lab = d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
+    g.fillText(lab, X(tt) - 14, H - 5);
+  }
+  var r = S.range <= 180 ? 3.6 : S.range <= 360 ? 2.6 : 1.8;
+  pts.forEach(function (e) { g.fillStyle = color(e.v); g.beginPath(); g.arc(X(e.t), Y(e.v), r, 0, 6.2832); g.fill(); });
+  // prediction
+  if (S.pred && status.pred && status.pred.length && status.predStart) {
+    g.strokeStyle = '#5bc0eb'; g.setLineDash([5, 4]); g.lineWidth = 2; g.beginPath();
+    var first = true;
+    status.pred.forEach(function (pv, i) {
+      var pt = status.predStart + i * 5 * 60000; if (pt < now || pt > t1 || pv == null) return;
+      if (first) { g.moveTo(X(pt), Y(pv)); first = false; } else g.lineTo(X(pt), Y(pv));
+    });
+    g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+  }
+  // carbs and boluses on the glucose line
+  if (S.treat) {
+    var bgAt = function (t) { var best = null, bd = 1200000; pts.forEach(function (e) { var dd = Math.abs(e.t - t); if (dd < bd) { bd = dd; best = e.v; } }); return best; };
+    treatments.forEach(function (x) {
+      if (x.t < t0 || x.t > now) return; var bv = bgAt(x.t); if (bv == null) return;
+      var px = X(x.t), py = Y(bv);
+      if (x.insulin) {
+        g.fillStyle = '#5bc0eb';
+        if (x.auto) { g.beginPath(); g.arc(px, py - 8, 2.5, 0, 6.2832); g.fill(); }
+        else { g.beginPath(); g.moveTo(px - 6, py - 16); g.lineTo(px + 6, py - 16); g.lineTo(px, py - 6); g.closePath(); g.fill();
+          g.fillText(x.insulin.toFixed(x.insulin < 10 ? 2 : 1) + 'U', px - 14, py - 20); }
+      }
+      if (x.carbs) { g.fillStyle = '#f5a623'; g.beginPath(); g.arc(px, py + 12, 6, 0, 6.2832); g.fill(); g.fillText(Math.round(x.carbs) + 'g', px - 10, py + 32); }
+    });
+  }
+}
+
+// ---- alarms (Web Audio; needs one tap to unlock on iOS)
+function beep(pattern) {
+  if (!audioCtx) return;
+  var t = audioCtx.currentTime;
+  pattern.forEach(function (p, i) {
+    var o = audioCtx.createOscillator(), gn = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = p; gn.gain.value = 0.0001;
+    o.connect(gn); gn.connect(audioCtx.destination);
+    var s = t + i * 0.45; gn.gain.exponentialRampToValueAtTime(0.6, s + 0.05); gn.gain.exponentialRampToValueAtTime(0.0001, s + 0.38);
+    o.start(s); o.stop(s + 0.4);
+  });
+}
+var alarmKind = '', alarmTimer = null;
+function checkAlarms() {
+  var last = entries[entries.length - 1], now = Date.now(), kind = '', text = '';
+  if (S.alarms && base()) {
+    if (!last || now - last.t > S.stale * 60000) { kind = 'stale'; text = 'No glucose reading for ' + (last ? Math.floor((now - last.t) / 60000) : '?') + ' min'; }
+    else if (last.v <= S.urgent) { kind = 'urgent'; text = 'URGENT LOW ' + fmt(last.v); }
+    else if (last.v <= S.low) { kind = 'low'; text = 'Low ' + fmt(last.v); }
+    else if (last.v >= S.high) { kind = 'high'; text = 'High ' + fmt(last.v); }
+  }
+  if (now < snoozeUntil && kind !== 'urgent') kind = '';
+  alarmKind = kind;
+  $('alarm').style.display = kind ? 'block' : 'none';
+  $('alarm').style.background = kind === 'high' ? '#ff9f0a' : kind === 'stale' ? '#6e7681' : '#ff453a';
+  $('alarmText').textContent = text;
+  if (kind && !alarmTimer) { sound(); alarmTimer = setInterval(sound, kind === 'urgent' ? 8000 : 20000); }
+  if (!kind && alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+}
+function sound() {
+  if (!alarmKind) return;
+  beep(alarmKind === 'urgent' ? [880, 660, 880, 660, 880] : alarmKind === 'low' ? [660, 520, 660] : alarmKind === 'high' ? [520, 660] : [440, 440]);
+}
+$('snoozeBtn').addEventListener('click', function () {
+  snoozeUntil = Date.now() + (alarmKind === 'urgent' ? 10 : 30) * 60000;
+  if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+  checkAlarms();
+});
+
+// One tap: unlock audio (iOS needs a user gesture) and start the tiny looping video that keeps the screen awake.
+function unlock() {
+  if (unlocked) return; unlocked = true;
+  try { var AC = window.AudioContext || window.webkitAudioContext; audioCtx = new AC(); beep([1]); } catch (e) {}
+  try { var v = $('awake'); v.muted = true; var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+  $('tapToStart').style.display = 'none';
+}
+document.addEventListener('touchend', unlock, false);
+document.addEventListener('click', unlock, false);
+
+// ---- night mode
+function applyNight() {
+  document.body.className = S.night ? 'night' : '';
+  var d = $('dimmer'); d.style.display = S.night ? 'block' : 'none'; d.style.opacity = String(1 - S.dim / 100);
+}
+$('nightBtn').addEventListener('click', function () { S.night = !S.night; save(); applyNight(); });
+
+// ---- settings
+function showSettings() {
+  $('sUrl').value = S.url; $('sSecret').value = S.secret; $('sIsSecret').checked = S.isSecret; $('sMmol').checked = S.mmol;
+  for (var i = 0; i < 4; i++) $('sR' + i).value = S.ranges[i];
+  $('sPred').checked = S.pred; $('sTreat').checked = S.treat; $('sDim').value = S.dim; $('sAlarms').checked = S.alarms;
+  var f = function (mg) { return S.mmol ? (mg / MGDL).toFixed(1) : Math.round(mg); };
+  $('sUrgent').value = f(S.urgent); $('sLow').value = f(S.low); $('sHigh').value = f(S.high); $('sStale').value = S.stale;
+  $('setMsg').textContent = ''; $('settings').style.display = 'block';
+}
+function readSettings() {
+  var wasMmol = S.mmol;
+  S.url = $('sUrl').value.trim(); S.secret = $('sSecret').value.trim(); S.isSecret = $('sIsSecret').checked;
+  var r = []; for (var i = 0; i < 4; i++) { var m = parseInt($('sR' + i).value, 10); r.push(m > 0 && m <= 1440 ? m : DEF.ranges[i]); }
+  S.ranges = r; if (S.ranges.indexOf(S.range) < 0) S.range = S.ranges[3];
+  S.pred = $('sPred').checked; S.treat = $('sTreat').checked; S.alarms = $('sAlarms').checked;
+  var dim = parseInt($('sDim').value, 10); S.dim = dim >= 15 && dim <= 100 ? dim : 55;
+  var lv = function (id, def) { var v = parseFloat($(id).value); if (isNaN(v)) return def; return wasMmol ? v * MGDL : v; };
+  S.urgent = lv('sUrgent', S.urgent); S.low = lv('sLow', S.low); S.high = lv('sHigh', S.high);
+  var st = parseInt($('sStale').value, 10); S.stale = st >= 5 && st <= 120 ? st : 20;
+  S.mmol = $('sMmol').checked;
+}
+$('setBtn').addEventListener('click', showSettings);
+$('closeSet').addEventListener('click', function () { $('settings').style.display = 'none'; });
+$('saveSet').addEventListener('click', function () {
+  var oldUrl = S.url; readSettings(); save(); applyNight();
+  if (S.url !== oldUrl) { entries = []; status = {}; treatments = []; lastTreat = 0; }
+  $('settings').style.display = 'none'; refresh();
+});
+$('testSet').addEventListener('click', function () {
+  readSettings(); $('setMsg').textContent = 'Checking…'; $('setMsg').style.color = '#8b949e';
+  get('/api/v1/status.json').then(function (s) {
+    var name = (s && s.settings && s.settings.customTitle) || 'Nightscout';
+    $('setMsg').textContent = 'OK: connected to ' + name; $('setMsg').style.color = '#30d158';
+  }, function (e) { $('setMsg').textContent = e.message; $('setMsg').style.color = '#ff453a'; });
+});
+
+// ---- start
+applyNight(); render(); refresh();
+setInterval(refresh, 60000);
+setInterval(render, 15000);
+window.addEventListener('resize', render);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+if (!base()) showSettings();
+get('/api/v1/status.json').then(function (s) { if (s && s.settings && s.settings.customTitle) $('siteName').textContent = s.settings.customTitle; }, function () {});
+</script>
+</body>
+</html>

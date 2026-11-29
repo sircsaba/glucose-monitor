@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['lib/**', 'assets/**', 'pubspec.yaml', 'scripts/patch_web.py', '.github/workflows/web.yml']
+    paths: ['lib/**', 'assets/**', 'pubspec.yaml', 'scripts/patch_web.py', 'lite/**', '.github/workflows/web.yml']
 
 permissions:
   contents: read
@@ -51,6 +51,14 @@ jobs:
 
       - name: Make it work from any folder
         run: python3 scripts/patch_web.py build
+
+      # MG Lite: the plain web page for old iPads (iOS 12), served at /lite/ next to the web app.
+      - name: Add MG Lite
+        run: |
+          mkdir -p build/web/lite
+          cp lite/index.html lite/icon-180.png build/web/lite/
+          v=$(grep -o "var VERSION = '[0-9.]*'" lite/index.html | grep -o "[0-9.]*[0-9]")
+          cp lite/index.html "build/web/lite/mg-lite-v$v.html"
 
       - uses: actions/configure-pages@v5
 
