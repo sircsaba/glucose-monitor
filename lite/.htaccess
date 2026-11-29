@@ -1,0 +1,12 @@
+# MG Lite on the glucose server (bg.inforap.com/lite/).
+# The server above sends every request to its index.php: not in this folder.
+RewriteEngine Off
+DirectoryIndex index.html
+Options -Indexes
+
+# Always fetch the newest page, so the iPad picks up a new version on reopen.
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>

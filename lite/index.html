@@ -93,14 +93,14 @@
     <div class="ranges" id="ranges"></div>
     <div id="graphWrap"><canvas id="graph"></canvas></div>
   </div>
-  <div class="foot">MG Lite v1.0.1 · <span id="updated"></span></div>
+  <div class="foot">MG Lite v1.0.2 · <span id="updated"></span></div>
 </div>
 
 <div id="settings">
   <div class="row"><h2 class="grow">Settings</h2><button class="iconbtn" id="closeSet">&#10005;</button></div>
   <h3>Your site</h3>
   <div class="fld"><label>Address (your Nightscout or Monitor Glucose server)</label>
-    <input type="text" id="sUrl" placeholder="https://yoursite.example.com" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+    <input type="text" id="sUrl" placeholder="Empty = this server" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div class="fld"><label>Token or API secret</label>
     <input type="password" id="sSecret" autocapitalize="off" autocorrect="off" spellcheck="false">
     <div class="chk" style="margin-top:10px"><input type="checkbox" id="sIsSecret"><span>This is the API secret (not a token)</span></div>
@@ -128,7 +128,7 @@
   <h3>Keep it on the iPad</h3>
   <div class="hint">In Safari tap Share → Add to Home Screen. Open MG Lite from the Home Screen icon (full screen).
     In Settings → Display &amp; Brightness set Auto-Lock to Never. MG Lite also keeps the screen awake after the first tap.</div>
-  <div class="hint" style="margin-top:14px">MG Lite v1.0.1. Not a medical device.</div>
+  <div class="hint" style="margin-top:14px">MG Lite v1.0.2. Not a medical device.</div>
 </div>
 
 <video id="awake" playsinline muted loop style="position:absolute;width:1px;height:1px;opacity:0.01;left:0;top:0"
@@ -136,7 +136,7 @@
 
 <script>
 'use strict';
-var VERSION = '1.0.1';
+var VERSION = '1.0.2';
 var MGDL = 18.0182;
 var DEF = { url: '', secret: '', isSecret: false, mmol: true, ranges: [30, 60, 120, 180], range: 180, pred: true, treat: true,
   dim: 55, alarms: true, urgent: 55, low: 70, high: 250, stale: 20, night: false };
@@ -159,7 +159,13 @@ function toUnit(mg) { return S.mmol ? mg / MGDL : mg; }
 function fromUnit(v) { return S.mmol ? v * MGDL : v; }
 function unit() { return S.mmol ? 'mmol/L' : 'mg/dL'; }
 function rangeLabel(m) { return m < 60 ? m + 'm' : (m % 60 === 0 ? (m / 60) + 'h' : (m / 60).toFixed(1) + 'h'); }
-function base() { var u = (S.url || '').trim(); if (!u) return ''; if (!/^https?:\/\//.test(u)) u = 'https://' + u; return u.replace(/\/+$/, ''); }
+// The site: the address in Settings, or (when MG Lite is on your own server, e.g. bg.inforap.com/lite/) that server itself.
+function base() {
+  var u = (S.url || '').trim();
+  if (!u) return /github\.io$/.test(location.hostname) || location.protocol === 'file:' ? '' : location.origin;
+  if (!/^https?:\/\//.test(u)) u = 'https://' + u;
+  return u.replace(/\/+$/, '');
+}
 
 // ---- SHA-1 (for the API secret header; small, synchronous, works without https crypto)
 function sha1(str) {
