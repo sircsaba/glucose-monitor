@@ -93,7 +93,7 @@
     <div class="ranges" id="ranges"></div>
     <div id="graphWrap"><canvas id="graph"></canvas></div>
   </div>
-  <div class="foot">MG Lite v1.0.0 · <span id="updated"></span></div>
+  <div class="foot">MG Lite v1.0.1 · <span id="updated"></span></div>
 </div>
 
 <div id="settings">
@@ -128,7 +128,7 @@
   <h3>Keep it on the iPad</h3>
   <div class="hint">In Safari tap Share → Add to Home Screen. Open MG Lite from the Home Screen icon (full screen).
     In Settings → Display &amp; Brightness set Auto-Lock to Never. MG Lite also keeps the screen awake after the first tap.</div>
-  <div class="hint" style="margin-top:14px">MG Lite v1.0.0. Not a medical device.</div>
+  <div class="hint" style="margin-top:14px">MG Lite v1.0.1. Not a medical device.</div>
 </div>
 
 <video id="awake" playsinline muted loop style="position:absolute;width:1px;height:1px;opacity:0.01;left:0;top:0"
@@ -136,7 +136,7 @@
 
 <script>
 'use strict';
-var VERSION = '1.0.0';
+var VERSION = '1.0.1';
 var MGDL = 18.0182;
 var DEF = { url: '', secret: '', isSecret: false, mmol: true, ranges: [30, 60, 120, 180], range: 180, pred: true, treat: true,
   dim: 55, alarms: true, urgent: 55, low: 70, high: 250, stale: 20, night: false };
@@ -284,8 +284,11 @@ function render() {
     $('bg').style.textDecoration = old ? 'line-through' : 'none';
     $('arrow').textContent = old ? '' : (DIRS[last.dir] || '');
     var delta = '';
+    // Change over 5 minutes (works with 1-minute and 5-minute data).
+    prev = null;
+    for (var i = entries.length - 2; i >= 0; i--) { if (last.t - entries[i].t >= 4 * 60000) { prev = entries[i]; break; } }
     if (prev && last.t - prev.t < 16 * 60000) {
-      var dv = (last.v - prev.v) * (5 * 60000) / Math.max(60000, last.t - prev.t);
+      var dv = (last.v - prev.v) * (5 * 60000) / (last.t - prev.t);
       delta = (dv >= 0 ? '+' : '−') + (S.mmol ? Math.abs(dv / MGDL).toFixed(1) : Math.abs(Math.round(dv))) + ' · ';
     }
     $('sub').textContent = delta + unit() + ' · ' + (age < 1 ? 'just now' : age + ' min ago');
@@ -322,7 +325,8 @@ function drawGraph() {
   var W = wrap.clientWidth, H = wrap.clientHeight; if (!W || !H) return;
   cv.width = W * dpr; cv.height = H * dpr; var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
-  var now = Date.now(), span = S.range * 60000, predMs = S.pred ? Math.min(60, Math.max(15, S.range / 3)) * 60000 : 0;
+  var hasPred = S.pred && status.pred && status.pred.length && status.predStart;
+  var now = Date.now(), span = S.range * 60000, predMs = hasPred ? Math.min(60, Math.max(15, S.range / 3)) * 60000 : 0;
   var t0 = now - span, t1 = now + predMs, L = 6, R = W - 38, T = 6, B = H - 22;
   var pts = entries.filter(function (e) { return e.t >= t0; });
   var hiV = Math.max(S.high, 180), loV = 40;
