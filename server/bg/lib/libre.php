@@ -312,6 +312,16 @@ try {
             fwrite(STDERR, date('Y-m-d H:i:s ') . 'Readings to Nightscout: ' . $e->getMessage() . "\n");
         }
     }
+    // A new sensor in the LibreLinkUp data (serial / start time): record its Sensor Start.
+    if (is_file(__DIR__ . '/sensorstart.php')) {
+        try {
+            require_once __DIR__ . '/sensorstart.php';
+            $msg = SensorStart::run($cfg, $db, $graph);
+            if ($msg !== null) jobLog('job', $msg);
+        } catch (Throwable $e) {
+            fwrite(STDERR, date('Y-m-d H:i:s ') . 'Sensor start: ' . $e->getMessage() . "\n");
+        }
+    }
 } catch (Throwable $e) {
     fwrite(STDERR, date('Y-m-d H:i:s ') . $e->getMessage() . "\n");
     saveStatus($e instanceof LibreError ? $e->getMessage() : 'Error: ' . $e->getMessage());
