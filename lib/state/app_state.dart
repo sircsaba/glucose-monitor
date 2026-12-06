@@ -131,6 +131,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   DeviceInfo? device;
   List<StatusPoint> statusPoints = []; // IOB and COB of the last day (graph tooltip)
   DateTime? sensorStart;
+  /// Warm-up length of the last sensor started, when its Sensor Start says which sensor it is
+  /// (Libre 60 min, Dexcom G7 / ONE+ 30 min, G6 2 h); null when not known.
+  Duration? sensorWarmup;
+
+  /// Time left in the sensor's warm-up, or null when not warming up (or not known).
+  Duration? get sensorWarmupLeft {
+    final s = sensorStart, w = sensorWarmup;
+    if (s == null || w == null) return null;
+    final left = s.add(w).difference(DateTime.now());
+    return left.isNegative || left > w ? null : left;
+  }
+
+  static Duration? warmupFor(Treatment t) {
+    final text = '${t.notes} ${t.enteredBy}'.toLowerCase();
+    if (text.contains('libre')) return const Duration(minutes: 60);
+    if (text.contains('g7') || text.contains('one+') || text.contains('one +')) return const Duration(minutes: 30);
+    if (text.contains('g6')) return const Duration(hours: 2);
+    return null;
+  }
   DateTime? siteChange;
   DateTime? insulinChange;
   DateTime? pumpBatteryChange;
@@ -365,10 +384,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           statusPoints = [...statusPoints.where((p) => p.t.isAfter(cut)), ...add]..sort((a, b) => a.t.compareTo(b.t));
         } catch (_) {}
       }
+      // The sensor start every 3 minutes (a new sensor's warm-up countdown shows soon).
+      if (full || _n % 3 == 0) {
+        try {
+          final st = await c.lastTreatmentOfTypes(['Sensor Change', 'Sensor Start']);
+          if (st != null) {
+            sensorStart = st.t;
+            sensorWarmup = warmupFor(st);
+          }
+        } catch (_) {}
+      }
       if (full || _n % 15 == 0) {
         // Ages are extras: a problem here must not stop the glucose readings.
         try {
-          sensorStart = await c.lastOfTypes(['Sensor Change', 'Sensor Start']) ?? sensorStart;
           siteChange = await c.lastOfTypes(['Site Change']) ?? siteChange;
           insulinChange = await c.lastOfTypes(['Insulin Change']) ?? insulinChange;
           pumpBatteryChange = await c.lastOfTypes(['Pump Battery Change']) ?? pumpBatteryChange;

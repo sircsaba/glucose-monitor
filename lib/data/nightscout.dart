@@ -425,8 +425,12 @@ class NightscoutClient {
   /// Time of the latest treatment of one of [types] (for sensor / site age).
   /// Nightscout only searches the last 2 days unless a start date is given,
   /// so look back [days] days.
-  Future<DateTime?> lastOfTypes(List<String> types, {int days = 30}) async {
-    DateTime? best;
+  Future<DateTime?> lastOfTypes(List<String> types, {int days = 30}) async =>
+      (await lastTreatmentOfTypes(types, days: days))?.t;
+
+  /// The newest treatment of any of these types (e.g. the last Sensor Start, with its notes).
+  Future<Treatment?> lastTreatmentOfTypes(List<String> types, {int days = 30}) async {
+    Treatment? best;
     final since = DateTime.now().subtract(Duration(days: days)).toUtc().toIso8601String();
     for (final type in types) {
       final j = await _get('/api/v1/treatments.json', {
@@ -436,7 +440,7 @@ class NightscoutClient {
       });
       if (j is List && j.isNotEmpty) {
         final t = _treatment(j.first);
-        if (t != null && (best == null || t.t.isAfter(best))) best = t.t;
+        if (t != null && (best == null || t.t.isAfter(best.t))) best = t;
       }
     }
     return best;

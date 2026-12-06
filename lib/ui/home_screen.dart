@@ -428,6 +428,10 @@ class _DayViewState extends State<DayView> {
         case 'carbs':
           return text(carbs == null ? '' : 'Carbs ${carbs.carbs!.round()}g · ${fmtAgo(now.difference(carbs.t))}');
         case 'sensor':
+          final warm = app.sensorWarmupLeft;
+          if (warm != null) {
+            return pair('Sensor', 'Warm-up ${warm.inMinutes + 1} min', labelColor: kAmber);
+          }
           return pair('Sensor', ageOf(app.sensorStart));
         case 'cannula':
           return pair('Cannula', ageOf(app.siteChange));
