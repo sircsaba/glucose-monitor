@@ -520,6 +520,13 @@ class NightscoutClient {
         }
         info.loopTime = _time(l['timestamp']) ?? _time(ds['created_at']);
       }
+      // A loop upload can have no IOB or COB (e.g. a failed loop): take them from the
+      // newest upload that has them, if recent (like Nightscout does).
+      final sp = statusPointOf(ds);
+      if (sp != null && info.loopTime != null && info.loopTime!.difference(sp.t).inMinutes <= 15) {
+        if (info.iob == null && sp.iob != null) info.iob = sp.iob;
+        if (info.cob == null && sp.cob != null) info.cob = sp.cob;
+      }
       final ov = ds['override'];
       if (ov is Map && !info.overrideSeen) {
         info.overrideSeen = true;
