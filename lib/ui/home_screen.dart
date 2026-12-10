@@ -288,8 +288,8 @@ class _DayViewState extends State<DayView> {
       final align = _align(c.align);
 
       // "Label value" on one line, or the label above the value (stack).
-      Widget pair(String label, String value, {Color? labelColor, String? sub, IconData? icon}) {
-        final valueStyle = kMono.copyWith(color: col, fontSize: size, fontWeight: weight);
+      Widget pair(String label, String value, {Color? labelColor, String? sub, IconData? icon, Color? valueColor, bool strong = false}) {
+        final valueStyle = kMono.copyWith(color: valueColor ?? col, fontSize: size, fontWeight: strong ? FontWeight.w800 : weight);
         if (c.stack) {
           final cross = c.align == 'left'
               ? CrossAxisAlignment.start
@@ -404,6 +404,10 @@ class _DayViewState extends State<DayView> {
         case 'cob':
           return pair('COB', d?.cob == null ? '–' : '${d!.cob!.round()}g');
         case 'basal':
+          // Insulin suspended (the pump says so in Loop's last upload): yellow, bold.
+          if (d?.pumpSuspended == true) {
+            return pair('Basal', 'Suspended', labelColor: kYellow, valueColor: kYellow, strong: true);
+          }
           var temp = (d?.basalMinLeft ?? 0) > 0;
           double? now = d?.basal;
           if (now == null || !temp) {
@@ -412,8 +416,18 @@ class _DayViewState extends State<DayView> {
             final t = DateTime.now();
             final segs = basalSegments(app.treatments, app.profiles, t.subtract(const Duration(hours: 6)), t);
             if (segs.isNotEmpty) {
-              now = segs.last.rate;
-              temp = segs.last.temp;
+              final last = segs.last;
+              if (last.suspend && d?.pumpSuspended == false) {
+                // A suspend whose end was never updated on the site, but the pump
+                // says it was resumed: the scheduled basal is running.
+                now = profileAt(app.profiles, t)?.basalAt(t);
+                temp = false;
+              } else if (last.suspend) {
+                return pair('Basal', 'Suspended', labelColor: kYellow, valueColor: kYellow, strong: true);
+              } else {
+                now = last.rate;
+                temp = last.temp;
+              }
             }
           }
           final rate = now == null ? '–' : '${now.toStringAsFixed(2)}U/h';

@@ -159,6 +159,8 @@ class DeviceInfo {
   String? phoneName;
   String? network; // Wi-Fi, cellular, offline, other
   DateTime? pumpTime;
+  /// Pump suspended, from the newest upload that says (Loop: pump.suspended).
+  bool? pumpSuspended;
 
   /// Loop's override as of its last upload (devicestatus "override").
   bool overrideSeen = false;
@@ -542,6 +544,10 @@ class NightscoutClient {
       }
       final p = ds['pump'];
       if (p is Map) {
+        if (info.pumpSuspended == null) {
+          final su = p['suspended'] ?? (p['status'] is Map ? (p['status'] as Map)['suspended'] : null);
+          if (su is bool) info.pumpSuspended = su;
+        }
         info.pumpTime ??= _time(p['clock']) ?? _time(ds['created_at']);
         if (info.reservoir == null && info.reservoirText == null) {
           final over = p['reservoir_display_override'];

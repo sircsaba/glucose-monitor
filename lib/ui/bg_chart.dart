@@ -1099,7 +1099,8 @@ class BasalSeg {
   final DateTime start, end;
   final double rate;
   final bool temp;
-  const BasalSeg(this.start, this.end, this.rate, this.temp);
+  final bool suspend; // Loop's "suspend" (a 0 U/h temp basal with reason suspend)
+  const BasalSeg(this.start, this.end, this.rate, this.temp, {this.suspend = false});
 }
 
 /// Basal from [from] to [to]: the loop's temp basals and, between them, the
@@ -1134,7 +1135,7 @@ List<BasalSeg> basalSegments(List<Treatment> treatments, List<ProfileDoc> profil
     final s = t.t.isBefore(from) ? from : t.t;
     final e = end.isAfter(to) ? to : end;
     if (s.isAfter(cursor)) scheduled(cursor, s);
-    if (mins > 0 && t.absolute != null && e.isAfter(s)) out.add(BasalSeg(s, e, t.absolute!, true));
+    if (mins > 0 && t.absolute != null && e.isAfter(s)) out.add(BasalSeg(s, e, t.absolute!, true, suspend: t.reason == 'suspend'));
     if (e.isAfter(cursor)) cursor = e;
   }
   if (to.isAfter(cursor)) scheduled(cursor, to);
