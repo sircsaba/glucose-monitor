@@ -561,6 +561,7 @@ class _BgPainter extends CustomPainter {
       const kinds = {
         'Sensor Start': ('Sensor', Color(0xFF9B8CFF)),
         'Sensor Change': ('Sensor', Color(0xFF9B8CFF)),
+        'Sensor Stop': ('Sensor stop', Color(0xFF9B8CFF)),
         'Site Change': ('Pump', Color(0xFF4FC3F7)),
         'Pod Change': ('Pod', Color(0xFF4FC3F7)),
         'Insulin Change': ('Insulin', Color(0xFF81C784)),

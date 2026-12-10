@@ -142,6 +142,19 @@ StatusPoint? statusNear(List<StatusPoint> points, DateTime t, {Duration within =
   return best;
 }
 
+class SensorEvent {
+  final DateTime t;
+  final String type; // Sensor Start, Sensor Change, Sensor Stop
+  final String serial;
+  final String product;
+  final String reason; // Sensor Stop: how it ended
+  final String notes;
+  final String enteredBy;
+  final DateTime? startedAt; // Sensor Stop: when that sensor started
+  SensorEvent({required this.t, required this.type, this.serial = '', this.product = '', this.reason = '',
+      this.notes = '', this.enteredBy = '', this.startedAt});
+}
+
 class DeviceInfo {
   DateTime? loopTime;
   double? iob;
@@ -446,6 +459,44 @@ class NightscoutClient {
       }
     }
     return best;
+  }
+
+  /// Sensor starts, changes and stops of the last [days] days, oldest first
+  /// (MG Libre Reader sends a "Sensor Stop" with the serial and how it ended).
+  Future<List<SensorEvent>> sensorEvents({int days = 365}) async {
+    final since = DateTime.now().subtract(Duration(days: days)).toUtc().toIso8601String();
+    final out = <SensorEvent>[];
+    for (final type in ['Sensor Start', 'Sensor Change', 'Sensor Stop']) {
+      final j = await _get('/api/v1/treatments.json', {
+        'find[eventType]': type,
+        'find[created_at][\$gte]': since,
+        'count': '500',
+      });
+      if (j is! List) continue;
+      for (final e in j) {
+        if (e is! Map) continue;
+        final t = _time(e['created_at']) ?? _time(e['mills']);
+        if (t == null) continue;
+        final notes = (e['notes'] ?? '').toString();
+        var serial = (e['sensorSerial'] ?? e['serial'] ?? '').toString();
+        var product = (e['sensorType'] ?? '').toString();
+        final m = RegExp(r'^(.*?)\s*sensor\s+([0-9A-Z]{6,})', caseSensitive: false).firstMatch(notes);
+        if (serial.isEmpty && m != null) serial = m.group(2)!;
+        if (product.isEmpty && m != null) product = m.group(1)!.trim();
+        out.add(SensorEvent(
+          t: t,
+          type: type,
+          serial: serial,
+          product: product,
+          reason: (e['stopReason'] ?? '').toString(),
+          notes: notes,
+          enteredBy: (e['enteredBy'] ?? '').toString(),
+          startedAt: _time(e['sensorStartedAt']),
+        ));
+      }
+    }
+    out.sort((a, b) => a.t.compareTo(b.t));
+    return out;
   }
 
   /// IOB and COB from the loop's uploads between [from] and [to].
