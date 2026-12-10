@@ -13,7 +13,6 @@ const Color kText = Color(0xFFE6EDF3);
 const Color kMuted = Color(0xFF9AA4B2);
 const Color kAccent = Color(0xFF5BC0EB);
 const Color kAmber = Color(0xFFF5A623);
-const Color kYellow = Color(0xFFFFE01A); // insulin suspended
 
 ThemeData buildTheme() {
   final scheme = const ColorScheme.dark(
