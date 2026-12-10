@@ -434,6 +434,13 @@ class _DayViewState extends State<DayView> {
           if (c.stack) return pair('Basal', rate, sub: temp && (d?.basalMinLeft ?? 0) > 0 ? 'Temp · ${d!.basalMinLeft!.round()} min' : (temp ? 'Temp' : null));
           return pair(temp ? 'Temp' : 'Basal', rate, labelColor: temp ? kAmber : null);
         case 'reservoir':
+          if (d?.pumpSuspended == true) {
+            return pair(c.stack ? 'Reservoir' : 'Res', d?.pumpHighlight ?? 'Insulin suspended',
+                labelColor: kYellow, valueColor: kYellow, strong: true);
+          }
+          if (d?.pumpHighlight != null && d?.reservoir == null && d?.reservoirText == null) {
+            return pair(c.stack ? 'Reservoir' : 'Res', d!.pumpHighlight!, valueColor: kAmber, strong: true);
+          }
           return pair(c.stack ? 'Reservoir' : 'Res', reservoir());
         case 'battery':
           return pair(c.stack ? 'Pump battery' : 'Batt', battery());

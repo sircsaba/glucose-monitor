@@ -174,6 +174,8 @@ class DeviceInfo {
   DateTime? pumpTime;
   /// Pump suspended, from the newest upload that says (Loop: pump.suspended).
   bool? pumpSuspended;
+  /// The pump's highlight from Loop ("Insulin Suspended", "No Pod"…), newest upload only.
+  String? pumpHighlight;
 
   /// Loop's override as of its last upload (devicestatus "override").
   bool overrideSeen = false;
@@ -522,6 +524,7 @@ class NightscoutClient {
     final j = await _get('/api/v1/devicestatus.json', {'count': '40'});
     final info = DeviceInfo();
     if (j is! List) return info;
+    var pumpSeen = false;
     for (final ds in j) {
       if (ds is! Map) continue;
       final o = ds['openaps'];
@@ -600,9 +603,26 @@ class NightscoutClient {
           if (su is bool) info.pumpSuspended = su;
         }
         info.pumpTime ??= _time(p['clock']) ?? _time(ds['created_at']);
-        if (info.reservoir == null && info.reservoirText == null) {
-          final over = p['reservoir_display_override'];
+        // Loop puts the pump's highlight ("Insulin Suspended", "No Pod"…) in
+        // reservoir_display_override. Only the newest pump upload counts for it:
+        // an older one would show a suspend that is over.
+        final over = p['reservoir_display_override'];
+        if (!pumpSeen) {
+          pumpSeen = true;
           if (over is String && over.isNotEmpty) {
+            if (over.toLowerCase().contains('suspend')) {
+              info.pumpSuspended ??= true;
+              info.pumpHighlight = over;
+            } else if (RegExp(r'^[0-9.,+\s]*U?$').hasMatch(over.trim())) {
+              info.reservoirText = over;
+            } else {
+              info.pumpHighlight = over;
+            }
+          }
+        }
+        if (info.reservoir == null && info.reservoirText == null) {
+          // The level from the newest upload that has one ("50+U" from Omnipod, or units).
+          if (over is String && RegExp(r'^[0-9.,+\s]+U?$').hasMatch(over.trim())) {
             info.reservoirText = over;
           } else {
             info.reservoir = _d(p['reservoir']);
@@ -634,6 +654,7 @@ class NightscoutClient {
         }
       }
     }
+    if (info.pumpSuspended == false && (info.pumpHighlight ?? '').toLowerCase().contains('suspend')) info.pumpHighlight = null;
     return info;
   }
 
