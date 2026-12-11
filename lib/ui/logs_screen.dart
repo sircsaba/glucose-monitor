@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'package:flutter/material.dart';
 
@@ -209,6 +213,42 @@ class _LogsScreenState extends State<LogsScreen> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
+  /// The lines as plain text, oldest first: "2026-12-11 10:45:19  Loop  message".
+  String _text(Iterable<LogEvent> list) {
+    final kinds = _filter == null ? 'all' : _kinds[_filter]!.$1;
+    final b = StringBuffer('Monitor Glucose log ($kinds) · ${app.settings.str('nsUrl')} · copied ${_stamp(DateTime.now())}\n');
+    for (final e in list.toList().reversed) {
+      b.writeln('${_stamp(e.t)}  ${(_kinds[e.kind]?.$1 ?? e.kind).padRight(9)}  ${e.msg}');
+    }
+    return b.toString();
+  }
+
+  String _stamp(DateTime t) => '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+
+  Future<void> _export(String what) async {
+    if (_events.isEmpty) {
+      _snack('No lines to copy');
+      return;
+    }
+    final now = DateTime.now();
+    Iterable<LogEvent> list = _events;
+    if (what == 'copy1') list = _events.where((e) => e.t.isAfter(now.subtract(const Duration(hours: 1))));
+    if (what == 'copy6') list = _events.where((e) => e.t.isAfter(now.subtract(const Duration(hours: 6))));
+    final text = _text(list);
+    if (what == 'share') {
+      final name = 'monitor-glucose-log_${now.year}-${two(now.month)}-${two(now.day)}_${two(now.hour)}${two(now.minute)}.txt';
+      try {
+        await Share.shareXFiles([XFile.fromData(utf8.encode(text), mimeType: 'text/plain', name: name)], fileNameOverrides: [name], subject: name);
+      } catch (e) {
+        await Clipboard.setData(ClipboardData(text: text));
+        _snack('Could not share ($e); copied instead');
+      }
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    _snack('${list.length} lines copied. Paste them in the chat.');
+  }
+
   /// Time since the previous line of the same kind (lines are newest first).
   Map<int, Duration> _gaps() {
     final out = <int, Duration>{};
@@ -275,11 +315,23 @@ class _LogsScreenState extends State<LogsScreen> {
           onPressed: () => setState(() => _auto = !_auto),
         ),
         IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load),
+        PopupMenuButton<String>(
+          tooltip: 'Copy or share the log',
+          icon: const Icon(Icons.ios_share),
+          onSelected: _export,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'copy1', child: ListTile(leading: Icon(Icons.copy), title: Text('Copy last hour'))),
+            PopupMenuItem(value: 'copy6', child: ListTile(leading: Icon(Icons.copy), title: Text('Copy last 6 hours'))),
+            PopupMenuItem(value: 'copyall', child: ListTile(leading: Icon(Icons.copy_all), title: Text('Copy all lines shown'))),
+            PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.ios_share), title: Text('Share or save as a text file'))),
+          ],
+        ),
         IconButton(tooltip: 'Logging settings, clear', icon: const Icon(Icons.tune), onPressed: _settings),
       ]),
       body: RefreshIndicator(
         onRefresh: _load,
-        child: ListView.builder(
+        // Press and hold to select part of the log, then Copy.
+        child: SelectionArea(child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
           itemCount: _events.length + 3,
           itemBuilder: (context, i) {
@@ -364,7 +416,7 @@ class _LogsScreenState extends State<LogsScreen> {
               ),
             ]);
           },
-        ),
+        )),
       ),
     );
   }
