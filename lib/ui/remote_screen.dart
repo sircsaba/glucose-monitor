@@ -268,6 +268,41 @@ class _RemoteScreenState extends State<RemoteScreen> {
     return ok == true;
   }
 
+  /// Wake Loop: the site sends Loop the heartbeat push, Loop fetches the newest
+  /// reading and loops (Loop builds with the heartbeat change).
+  Widget _wakeButton() {
+    final lt = app.device?.loopTime;
+    final age = lt == null ? null : DateTime.now().difference(lt);
+    final late = age != null && age.inMinutes >= 8;
+    final sub = age == null ? 'Last loop: unknown' : 'Last loop ${fmtAge(age)} ago';
+    return Material(
+      color: late ? kAmber.withValues(alpha: 0.18) : kCard,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _sending ? null : _wake,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(children: [
+            Icon(Icons.bolt, size: 34, color: late ? kAmber : kAccent),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Wake Loop now', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                Text('$sub · Loop fetches the newest glucose and loops', style: TextStyle(color: late ? kAmber : kMuted, fontSize: 12.5)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _wake() async {
+    final ok = await _send({'eventType': 'Wake Loop'});
+    if (ok) _snack('Wake sent. Loop should loop within a minute when it has a new reading (it waits if its last loop is under 4 minutes old).', long: true);
+  }
+
   /// Sends one command. True when the site accepted it.
   Future<bool> _send(Map<String, dynamic> body, {String? secret}) async {
     secret ??= await _secret();
@@ -970,6 +1005,8 @@ class _RemoteScreenState extends State<RemoteScreen> {
             absorbing: _sending,
             child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 30), children: [
               if (!allReady) _card('Ready?', checks),
+              _wakeButton(),
+              const SizedBox(height: 12),
               CardGrid([
                 BigCard(
                   icon: Icons.tune_outlined,

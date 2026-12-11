@@ -1,4 +1,5 @@
 <?php
+// loopremote.php v1.1.0: adds "Wake Loop" (the heartbeat push, on demand).
 // Loop remote commands (override, cancel override, carbs, bolus), sent to the
 // Loop phone with an Apple push, exactly like Nightscout's
 // POST /api/v2/notifications/loop. Used by Monitor Glucose Plus, Loop Caregiver
@@ -79,6 +80,12 @@ final class LoopRemote
     public static function build(array $d, string $remoteAddress)
     {
         $type = (string)($d['eventType'] ?? '');
+        if ($type === 'Wake Loop') {
+            // The heartbeat push (patched Loop): Loop wakes, fetches the newest
+            // reading and loops, as on a pump Bluetooth heartbeat.
+            $from = 'wake' . (!empty($d['enteredBy']) ? ' (' . $d['enteredBy'] . ')' : '');
+            return [null, ['loop-heartbeat' => 1, 'from' => $from, 'sent' => time()]];
+        }
         $payload = ['remote-address' => $remoteAddress, 'notes' => $d['notes'] ?? null, 'entered-by' => $d['enteredBy'] ?? null];
         if ($type === 'Temporary Override Cancel') {
             $payload['cancel-temporary-override'] = 'true';
@@ -139,7 +146,13 @@ final class LoopRemote
         if ($jwt === null) return 'Loop notification failed: the Apple push key could not be read';
         if (!defined('CURL_HTTP_VERSION_2_0')) return 'Loop notification failed: PHP curl has no HTTP/2 (needed by Apple)';
 
-        $body = json_encode(['aps' => ['alert' => $alert, 'content-available' => 1, 'interruption-level' => 'time-sensitive']] + $payload,
+        // Wake: a quiet notification (no sound, no banner) that Loop removes when it
+        // wakes; a silent background push could be held back by Apple.
+        $aps = $alert === null
+            ? ['alert' => ['title' => 'Loop', 'body' => 'Checking for new glucose data'], 'content-available' => 1,
+               'interruption-level' => 'passive', 'thread-id' => 'loop-heartbeat']
+            : ['alert' => $alert, 'content-available' => 1, 'interruption-level' => 'time-sensitive'];
+        $body = json_encode(['aps' => $aps] + $payload,
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
         $host = $production ? 'api.push.apple.com' : 'api.sandbox.push.apple.com';
         $ch = curl_init("https://$host/3/device/$token");
@@ -154,7 +167,7 @@ final class LoopRemote
                 "apns-topic: $bundle",
                 'apns-push-type: alert',
                 'apns-priority: 10',
-                'apns-expiration: ' . (time() + 300),
+                'apns-expiration: ' . (time() + ($alert === null ? 120 : 300)),
                 'content-type: application/json',
             ],
         ]);
